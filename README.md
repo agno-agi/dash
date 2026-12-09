@@ -97,6 +97,61 @@ railway logs --service dash
 railway open
 ```
 
+## Deploy to Floo
+
+[Floo](https://getfloo.com) runs agents' web apps in production: hosting, managed Postgres, auth, scheduled jobs and storage, managed through its [MCP server](https://getfloo.com/docs/guides/mcp) and API. This variant mirrors the Railway flow: the same Dockerfile, the same `.env.production`, and Dash's `db/` layer pointed at a Floo managed Postgres database instead of `pgvector.railway.internal`.
+
+Floo deployment also uses `.env.production` to keep production credentials separate from local dev.
+
+```sh
+cp example.env .env.production
+# Edit .env.production — set OPENAI_API_KEY
+```
+
+### Step 1: Provision Postgres and prepare the env
+
+Dash stores knowledge in PgVector tables, so the database needs the `pgvector` extension.
+
+1. In Floo, create a managed Postgres database for Dash with the `pgvector` extension enabled.
+2. Export its connection details and your Floo API key (the key is the `Authorization: Bearer` credential for the Floo MCP server at `https://api.getfloo.com/mcp`):
+
+```sh
+export FLOO_KEY=<your Floo API key>
+export FLOO_DB_HOST=<your Floo Postgres host>
+export FLOO_DB_PORT=5432
+export FLOO_DB_USER=ai
+export FLOO_DB_PASS=<your Floo Postgres password>
+export FLOO_DB_DATABASE=ai
+```
+
+3. Run the setup script. It validates the credentials, maps the Floo Postgres connection onto the `DB_*` variables Dash already reads, and writes the merged production env to `.env.floo` (keep it out of git, like `.env.production`):
+
+```sh
+./scripts/floo_up.sh
+```
+
+### Step 2: Deploy the app
+
+Floo deploys are driven through the Floo MCP server or API rather than a CLI. With `FLOO_KEY` set, ask your agent to deploy using the config in `floo.json`: create the `dash` app, set the variables from `.env.floo` as the app's env and secrets, and deploy. Floo builds the repo `Dockerfile` and runs `uvicorn app.main:app --host 0.0.0.0 --port 8000`. Note the public Floo URL of the app for the next step.
+
+### Step 3: Get your JWT key
+
+Same as the Railway flow: production requires a `JWT_VERIFICATION_KEY` from [AgentOS](https://os.agno.com?utm_source=github&utm_medium=example-repo&utm_campaign=agent-example&utm_content=dash&utm_term=agentos), and you need the deployed URL from step 2 to set it up.
+
+1. Open [os.agno.com](https://os.agno.com?utm_source=github&utm_medium=example-repo&utm_campaign=agent-example&utm_content=dash&utm_term=agentos) and login
+2. Add OS → Live → paste your Floo URL
+3. Go to **Settings** and generate a key pair
+4. Add the public key to `.env.production` (wrap in single quotes, as in the Railway section), then re-run `./scripts/floo_up.sh` and redeploy so the app picks it up.
+
+### Production operations
+
+Database scripts must run against the Floo Postgres database from inside the deployed app (or with the `FLOO_DB_*` connection exported locally):
+
+```sh
+python scripts/generate_data.py
+python scripts/load_knowledge.py
+```
+
 ## Why Dash Exists
 
 Ask a question in English, get a correct, meaningful answer. That's the goal. But raw LLMs writing SQL hit a wall fast: schemas lack meaning, types are misleading, tribal knowledge is missing, there's no way to learn from mistakes, and results lack interpretation.

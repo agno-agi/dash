@@ -1,0 +1,36 @@
+{
+    "$schema": "https://getfloo.com/docs/guides/mcp",
+    "build": {
+        "builder": "DOCKERFILE",
+        "dockerfilePath": "Dockerfile"
+    },
+    "deploy": {
+        "port": 8000,
+        "restartPolicyMaxRetries": 10,
+        "restartPolicyType": "ON_FAILURE",
+        "startCommand": "uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    },
+    "env": {
+        "FLOO_KEY": "required: your Floo API key, used as the Authorization: Bearer credential for the Floo MCP server and API",
+        "OPENAI_API_KEY": "required",
+        "PORT": "8000"
+    },
+    "name": "dash",
+    "services": {
+        "postgres": {
+            "env": {
+                "DB_DATABASE": "FLOO_DB_DATABASE",
+                "DB_DRIVER": "postgresql+psycopg",
+                "DB_HOST": "FLOO_DB_HOST",
+                "DB_PASS": "FLOO_DB_PASS",
+                "DB_PORT": "FLOO_DB_PORT",
+                "DB_USER": "FLOO_DB_USER",
+                "WAIT_FOR_DB": "True"
+            },
+            "extensions": [
+                "pgvector"
+            ],
+            "provider": "floo"
+        }
+    }
+}
